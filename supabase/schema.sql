@@ -180,6 +180,10 @@ create trigger prices_touch before update on public.product_prices
 create trigger pricing_config_touch before update on public.product_pricing_config
   for each row execute function private.touch_updated_at();
 
+-- Reset inherited privileges on these new tables only, including TRUNCATE.
+revoke all on public.admin_users, public.categories, public.products,
+  public.product_costs, public.product_pricing_config, public.product_media,
+  public.product_variants, public.product_prices from public, anon, authenticated;
 -- REST Data API permissions, restricted again by the policies below.
 grant usage on schema public to anon, authenticated;
 grant select on public.categories, public.products, public.product_media,
@@ -266,6 +270,7 @@ grant select (id,name,slug,sku,category,description,short_description,price,
   badge,tags,key_specifications,seo_title,seo_description,primary_keyword,h1,
   created_at,updated_at,product_page_status,is_active,is_draft)
   on public.products to anon;
+revoke all on public.storefront_products from public, anon, authenticated;
 grant select on public.storefront_products to anon, authenticated;
 
 -- Product images: a public bucket for product shots; uploads/changes are admin only.
