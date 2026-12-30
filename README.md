@@ -1,6 +1,6 @@
-# DETARA Studio — Demo Product Administration
+# DETARA storefront and admin
 
-A separate Next.js admin panel for DETARA's fine-jewellery catalogue. GitHub repository: **`skadgroupcompanies-stack/detara-demo-admin`**. The existing [`detara-frontend`](https://github.com/skadgroupcompanies-stack/detara-frontend) repository and [live storefront](https://detara-frontend.vercel.app/) are **not modified** by this project.
+One Next.js application serves the shop at / and the private product dashboard at /admin. Both use the same Supabase project and root .env.local.
 
 ## Included features
 
@@ -22,12 +22,12 @@ A separate Next.js admin panel for DETARA's fine-jewellery catalogue. GitHub rep
 
 - Node.js 22+ and npm
 - A Supabase project, e.g. `detara-production` (`wozutxlqcevtyrjpxxpf`)
-- A separate GitHub repository, e.g. `detara-demo-admin`
+- Node 24 recommended for the catalog tests
 
 ## 1. Install and configure
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 cp .env.example .env.local
 ```
 
@@ -68,15 +68,11 @@ on conflict (user_id) do nothing;
 npm run dev
 ```
 
-Open <http://localhost:3000>. `npm run build` and `npm run typecheck` are also provided.
+Open <http://localhost:3000> for the shop and <http://localhost:3000/admin> for admin login. `npm run build` and `npm run typecheck` are also provided.
 
-## 5. Deploy separately to Vercel (optional)
+## 5. Deploy
 
-Import your **new** GitHub repository as a **new** Vercel project. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as environment variables, and deploy. Avoid connecting this repo to the existing `detara-frontend` project. The app uses only public environment variables on the client and relies on Supabase Auth + RLS for authorization.
-
-## Storefront integration — intentionally separate
-
-**Publishing an item in this admin app does not automatically modify the current storefront**, which still uses local static product data (`data/products.ts`). To make newly published products appear there, update the storefront in a separate reviewed pull request to query Supabase's `storefront_products` view and its matching `product_media`, `product_prices` and `product_variants` records.
+Deploy this folder as one Next.js project with both public Supabase variables set before the build. The store and /admin use the same domain.
 
 ## Data and security notes
 
@@ -89,3 +85,11 @@ Import your **new** GitHub repository as a **new** Vercel project. Add `NEXT_PUB
 - Product writes across related tables and Storage are sequential, not a single database transaction. On a partial upload/network error, review the item before retrying.
 
 For a comparison of source-table fields and this demo's representation see [`docs/PRODUCT_FIELDS.md`](docs/PRODUCT_FIELDS.md).
+
+## Storefront
+
+With no Supabase configuration the shop shows demo products and admin sign-in is disabled.
+
+With Supabase configured, refresh to see published products whose category name matches an active category. Product images use the detara-product-images bucket. New arrivals are the latest four published products. The first in-stock enabled SKU in alphabetical order is the default. Positive variant prices are GBP overrides. Matching product prices use saved currency amounts including sale prices. Other conversions use fixed rates in lib/currency.ts.
+
+Run node --test catalog.test.mjs for the mocked catalog check.

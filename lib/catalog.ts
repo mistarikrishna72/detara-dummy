@@ -1,70 +1,83 @@
-export const METALS = [
-  "14K White Gold", "14K Yellow Gold", "14K Rose Gold",
-  "18K White Gold", "18K Yellow Gold", "18K Rose Gold", "Platinum 950",
-];
-export const DIAMOND_TYPES = ["Natural Diamond", "Lab-Grown Diamond", "Moissanite", "Gemstone"];
-export const SHAPES = ["Round", "Oval", "Emerald", "Radiant", "Cushion", "Pear", "Marquise", "Princess", "Heart", "Asscher", "Other"];
-export const SIZES = ["F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
-export const CURRENCIES = ["GBP", "EUR", "USD", "NOK"] as const;
-export type Currency = (typeof CURRENCIES)[number];
-export const DEFAULT_CATEGORIES = [
-  "Rings", "Engagement Rings", "Diamond Bands", "Wedding Rings", "Earrings", "Diamond Stud Earrings",
-  "Necklaces & Pendants", "Necklaces", "Diamond Pendants", "Bracelets", "Tennis Bracelets",
-  "Men's Jewellery", "Gemstone Jewellery",
-];
-export type SpecificationField = { key: string; label: string; hint?: string; options?: string[] };
-const common: SpecificationField[] = [
-  { key: "metal", label: "Primary metal", options: METALS },
-  { key: "diamond_shape", label: "Diamond shape", options: SHAPES },
-  { key: "setting_type", label: "Setting type", options: ["Prong", "Bezel", "Pavé", "Channel", "Halo", "Tension", "Other"] },
-  { key: "diamond_clarity", label: "Diamond clarity", options: ["IF", "VVS1", "VVS2", "VS1", "VS2", "SI1", "SI2"] },
-  { key: "diamond_colour", label: "Diamond colour", options: ["D", "E", "F", "G", "H", "I", "J"] },
-  { key: "carat_weight_ct", label: "Total carat weight (ct)", hint: "Use numeric text, e.g. 0.75" },
-];
-export const FIELDS_BY_TYPE: Record<string, SpecificationField[]> = {
-  Rings: [
-    { key: "ring_style", label: "Ring style", options: ["Solitaire", "Three-stone", "Halo", "Eternity", "Half eternity", "Cocktail", "Stacking", "Other"] },
-    { key: "ring_size_range", label: "Ring sizes", hint: "e.g. UK F–Z" },
-    { key: "band_width_mm", label: "Band width (mm)" },
-    { key: "centre_stone_carat_ct", label: "Centre stone (ct)" },
-  ],
-  Earrings: [
-    { key: "earring_style", label: "Earring style", options: ["Stud", "Hoop", "Drop", "Huggie", "Climber", "Other"] },
-    { key: "earring_back", label: "Backing / fastening", options: ["Butterfly", "Screw back", "Lever back", "Latch", "Hook", "Other"] },
-    { key: "drop_length_mm", label: "Drop length (mm)" },
-    { key: "pair_carat_weight_ct", label: "Pair total carat (ct)" },
-  ],
-  Necklaces: [
-    { key: "necklace_style", label: "Necklace style", options: ["Pendant", "Solitaire", "Tennis", "Chain", "Station", "Other"] },
-    { key: "chain_length_cm", label: "Chain length (cm)" },
-    { key: "chain_type", label: "Chain type", options: ["Cable", "Box", "Rope", "Curb", "Wheat", "Other"] },
-    { key: "clasp_type", label: "Clasp", options: ["Lobster", "Spring ring", "Toggle", "Other"] },
-    { key: "pendant_dimensions_mm", label: "Pendant dimensions (mm)" },
-  ],
-  Bracelets: [
-    { key: "bracelet_style", label: "Bracelet style", options: ["Tennis", "Chain", "Bangle", "Cuff", "Charm", "Other"] },
-    { key: "bracelet_length_cm", label: "Bracelet length (cm)" },
-    { key: "clasp_type", label: "Clasp", options: ["Box", "Lobster", "Fold-over", "Other"] },
-  ],
-  Other: [
-    { key: "jewellery_style", label: "Jewellery style" },
-    { key: "dimensions_mm", label: "Dimensions (mm)" },
-  ],
+import { cache } from "react";
+
+type Category = { id: string; name: string; slug: string; description: string | null };
+type Variant = {
+  sku: string; metal: string; diamond_type: string; carat: string; ring_size: string;
+  shape: string; setting_type: string; price: number; stock: number; is_enabled: boolean;
 };
-export function categoryFamily(name: string) {
-  const s = name.toLowerCase();
-  if (s.includes("earring") || s.includes("stud")) return "Earrings";
-  if (s.includes("ring") || s.includes("band")) return "Rings";
-  if (s.includes("necklace") || s.includes("pendant")) return "Necklaces";
-  if (s.includes("bracelet")) return "Bracelets";
-  return "Other";
+type Row = {
+  slug: string; name: string; description: string; short_description: string;
+  category: string; is_featured: boolean; is_bestseller: boolean;
+  price: number; sale_price: number | null; selling_price_gbp: number | null; stock: number;
+  metal_options: string[]; diamond_type: string[]; carat_range: string;
+  key_specifications?: Record<string, string>; tags?: string[];
+  product_media: { url: string; media_type: string; is_primary: boolean; sort_order: number }[];
+  product_prices: { currency: string; price: number; sale_price: number | null }[];
+  product_variants: Variant[];
+};
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+async function read<T>(query: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const res = await fetch(url + "/rest/v1/" + query + "&limit=500&offset=" + rows.length, {
+      headers: { apikey: key! }, cache: "no-store",
+    });
+    if (!res.ok) throw new Error("Catalog request failed (" + res.status + ")");
+    const page: T[] = await res.json();
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
 }
-export function specificationFields(category: string) { return [...common, ...FIELDS_BY_TYPE[categoryFamily(category)]]; }
-export function slugify(text: string) {
-  return text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+
+function mapProduct(row: Row, category: Category) {
+  const images = row.product_media.filter(m => m.media_type === "image" &&
+    m.url.startsWith(url + "/storage/v1/object/public/detara-product-images/"))
+    .sort((a,b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order)
+    .map(m => m.url);
+  if (!images.length) images.push("/catalog-placeholder.svg");
+
+  const prices: Record<string, number> = {};
+  for (const p of row.product_prices) {
+    const amount = p.sale_price ?? p.price;
+    if (amount > 0) prices[p.currency] = amount;
+  }
+  prices.GBP ??= row.sale_price ?? row.selling_price_gbp ?? row.price;
+  const variants = row.product_variants.filter(v => v.is_enabled)
+    .sort((a,b) => Number(b.stock > 0) - Number(a.stock > 0) || a.sku.localeCompare(b.sku));
+  const first = variants[0];
+  const stock = first?.stock ?? (row.product_variants.length ? 0 : row.stock);
+  const shape = first?.shape || row.key_specifications?.diamond_shape;
+  const spec = shape ? `${shape}-cut diamond · Lab-grown` : "Fine diamond · Lab-grown & Natural";
+  return {
+    id: row.slug, name: row.name, description: row.description || row.short_description,
+    shortDescription: row.short_description || "",
+    categorySlug: category.slug, categoryName: category.name, images, image: images[0],
+    featured: row.is_featured, best: row.is_bestseller, variants, prices, stock,
+    variantGBP: first?.price || 0, price: first?.price || prices.GBP,
+    spec, carat: row.carat_range,
+    diamonds: row.diamond_type, defaultMetal: 1,
+    specs: row.key_specifications ?? {}, tags: row.tags ?? [],
+  };
 }
-export function money(value: number | string | null | undefined, currency = "GBP") {
-  const n = Number(value ?? 0);
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(Number.isFinite(n) ? n : 0);
-}
+export type LiveProduct = ReturnType<typeof mapProduct>;
+
+export const getCatalog = cache(async () => {
+  if (!key && !url) return null;
+  if (!url || !key) throw new Error("Set both Supabase public variables in .env.local");
+  const [categories, rows] = await Promise.all([
+    read<Category>("categories?select=id,name,slug,description&is_active=eq.true&order=sort_order,id"),
+    read<Row>("products?select=slug,name,description,short_description,category,is_featured,is_bestseller,price,sale_price,selling_price_gbp,stock,metal_options,diamond_type,carat_range,key_specifications,tags,product_media(url,media_type,is_primary,sort_order),product_prices(currency,price,sale_price),product_variants(sku,metal,diamond_type,carat,ring_size,shape,setting_type,price,stock,is_enabled)&is_active=eq.true&is_draft=eq.false&product_page_status=eq.published&order=created_at.desc,id"),
+  ]);
+  const products = rows.flatMap(row => {
+    const cat = categories.find(c => c.name === row.category);
+    return cat ? [mapProduct(row, cat)] : [];
+  });
+  const links = categories.map(c => ({
+    label: c.name, id: c.slug, href: "/collections/" + c.slug,
+    image: products.find(p => p.categorySlug === c.slug)?.image ?? "/images/hero.png",
+  }));
+  return { categories, products, links };
+});

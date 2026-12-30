@@ -1,4 +1,4 @@
-import type { Currency } from "./catalog";
+import { METALS, type Currency } from "./catalog";
 
 export type Category = { id: string; name: string; slug: string; description: string | null; sort_order: number };
 export type ProductMedia = {
@@ -41,7 +41,7 @@ export const blankProduct = (): ProductInput => ({
   name: "", slug: "", sku: "", category: "Rings", description: "", short_description: "",
   long_description: "", stock: 0, price: 0, compare_price: null, sale_price: null,
   cost_price_gbp: null, selling_price_gbp: null,
-  metal_options: ["18K Yellow Gold", "18K White Gold", "Platinum 950"],
+  metal_options: [...METALS],
   diamond_type: ["Natural Diamond", "Lab-Grown Diamond"], carat_range: "0.30ct–2.00ct",
   certification: "IGI / GIA", production_time: "3–5 weeks", weight: null,
   is_active: false, is_draft: true, is_featured: false, is_bestseller: false,

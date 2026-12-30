@@ -7,14 +7,21 @@ import {
   LoaderCircle, LogOut, Package, Plus, Search, Settings2, ShieldCheck,
   ShoppingBag, Trash2, X,
 } from "lucide-react";
-import { supabase, PRODUCT_BUCKET } from "@/lib/supabase";
-import { DEFAULT_CATEGORIES, money } from "@/lib/catalog";
-import type { Category, Product, ProductInput, ProductMedia, ProductPrice, ProductVariant, PricingConfig } from "@/lib/types";
-import { blankProduct } from "@/lib/types";
+import { supabase, PRODUCT_BUCKET } from "../_lib/supabase";
+import { DEFAULT_CATEGORIES, money } from "../_lib/catalog";
+import type { Category, Product, ProductInput, ProductMedia, ProductPrice, ProductVariant, PricingConfig } from "../_lib/types";
+import { blankProduct } from "../_lib/types";
 import ProductEditor, { type ProductDraft } from "./ProductEditor";
 
 type Section = "overview" | "products" | "categories" | "settings";
 function getErrorMessage(error: unknown) { return error instanceof Error ? error.message : String(error); }
+
+function notifyStorefront() {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel("detara-catalog");
+  channel.postMessage("refresh");
+  channel.close();
+}
 
 function Login({ onReady }: { onReady: () => void }) {
   const [email, setEmail] = useState("");
@@ -45,26 +52,16 @@ function Login({ onReady }: { onReady: () => void }) {
         <h2>Welcome back</h2>
         <p className="muted">Sign in to manage your catalogue, pricing and product imagery.</p>
         <form onSubmit={login} className="form-stack">
-          <label className="field-label">Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@detara.com" /></label>
-          <label className="field-label">Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /></label>
+          {!supabase && <p role="status" className="inline-error">Sign-in is disabled until Supabase is configured in .env.local. Restart the app after setup.</p>}
+          <label className="field-label">Email address<input type="email" autoComplete="email" required disabled={!supabase} value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@detara.com" /></label>
+          <label className="field-label">Password<input type="password" autoComplete="current-password" required disabled={!supabase} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /></label>
           {error && <p className="inline-error"><CircleAlert size={16} /> {error}</p>}
-          <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <ArrowRight size={16} />} Sign in to studio</button>
+          <button className="btn btn-primary btn-wide" type="submit" disabled={busy || !supabase}>{busy ? <LoaderCircle size={16} className="spin" /> : <ArrowRight size={16} />} Sign in to studio</button>
         </form>
         <div className="security-note"><ShieldCheck size={16} /><span>Protected by Supabase authentication and row-level access policies. There is no public registration.</span></div>
       </div>
     </div>
   </div>;
-}
-
-function Setup() {
-  return <div className="setup-screen"><div className="setup-panel">
-    <div className="brand"><Diamond size={26}/><span>DETARA</span></div>
-    <span className="eyebrow">INITIAL CONFIGURATION</span><h1>Connect your studio</h1>
-    <p>To enable product publishing and image uploads, configure the Supabase URL and publishable API key in <code>.env.local</code>, run <code>supabase/schema.sql</code> against your intended project, and add an admin user.</p>
-    <div className="setup-code">NEXT_PUBLIC_SUPABASE_URL=...<br/>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...</div>
-    <p className="muted">The included README contains step-by-step setup. Never put a service-role or secret API key in a <code>NEXT_PUBLIC_</code> variable.</p>
-    <a href="https://supabase.com/dashboard/project/wozutxlqcevtyrjpxxpf" className="btn btn-primary" target="_blank" rel="noreferrer">Open Supabase <ExternalLink size={16}/></a>
-  </div></div>;
 }
 
 export default function AdminApp() {
@@ -197,8 +194,9 @@ export default function AdminApp() {
         });
         if (mediaError) throw mediaError;
       }
+      notifyStorefront();
       await reload(); setEditing(null); setSection("products");
-      setNotice({ kind: "success", message: "Product and catalogue details saved successfully." });
+      setNotice({ kind: "success", message: draft.fields.product_page_status === "published" ? "Product published. Use the website link next to Edit to view it." : "Draft saved. Publish this product to show it on the website." });
     } catch (e) {
       setNotice({ kind: "error", message: `Save was interrupted: ${getErrorMessage(e)}. Some earlier changes may have been saved; review the product before retrying.` });
       await reload();
@@ -212,6 +210,7 @@ export default function AdminApp() {
     const { error } = await supabase.from("products").delete().eq("id", product.id);
     if (error) setNotice({ kind: "error", message: error.message });
     else {
+      notifyStorefront();
       if (paths.length) await supabase.storage.from(PRODUCT_BUCKET).remove(paths);
       setNotice({ kind: "success", message: "Product removed." }); await reload();
     }
@@ -249,9 +248,8 @@ export default function AdminApp() {
   }
   async function logout() { await supabase?.auth.signOut(); setSession("signedout"); }
 
-  if (!supabase) return <Setup />;
+  if (!supabase || session === "signedout") return <Login onReady={() => void authenticate()} />;
   if (session === "checking") return <div className="loading-screen"><LoaderCircle className="spin" size={26}/><span>Opening DETARA Studio</span></div>;
-  if (session === "signedout") return <Login onReady={() => void authenticate()} />;
   if (session === "unauthorized") return <div className="setup-screen"><div className="setup-panel"><ShieldCheck size={32} /><h1>Access restricted</h1><p>Your account authenticated, but it is not present in <code>public.admin_users</code>. Ask the project owner to grant admin access.</p><button className="btn btn-primary" onClick={logout}>Sign out</button></div></div>;
 
   return <div className="admin-shell">
@@ -295,7 +293,7 @@ export default function AdminApp() {
           </div>
           {loading && <div className="loading-line"><LoaderCircle className="spin" size={17}/> Refreshing catalogue…</div>}
           {filtered.length ? <div className="table-scroll"><table className="product-table"><thead><tr><th>PRODUCT</th><th>SKU</th><th>CATEGORY</th><th>PRICE (GBP)</th><th>STOCK</th><th>STATUS</th><th></th></tr></thead><tbody>
-            {filtered.map(p => <tr key={p.id}><td><button className="product-name-button" onClick={() => setEditing(p)}><ProductThumb p={p}/><span><strong>{p.name}</strong><small>{p.slug}</small></span></button></td><td className="mono small-muted">{p.sku || "—"}</td><td>{p.category}</td><td className="table-price">{money(p.selling_price_gbp ?? p.price)}</td><td>{p.stock}</td><td><span className={`status-pill ${p.product_page_status}`}>{p.product_page_status}</span></td><td><div className="row-actions"><button className="icon-btn" title="Edit product" onClick={() => setEditing(p)}><ArrowUpRight size={18}/></button><button className="icon-btn danger-hover" title="Delete product" onClick={() => void removeProduct(p)}><Trash2 size={17}/></button></div></td></tr>)}
+            {filtered.map(p => <tr key={p.id}><td><button className="product-name-button" onClick={() => setEditing(p)}><ProductThumb p={p}/><span><strong>{p.name}</strong><small>{p.slug}</small></span></button></td><td className="mono small-muted">{p.sku || "—"}</td><td>{p.category}</td><td className="table-price">{money(p.selling_price_gbp ?? p.price)}</td><td>{p.stock}</td><td><span className={`status-pill ${p.product_page_status}`}>{p.product_page_status}</span></td><td><div className="row-actions">{p.product_page_status === "published" && <a className="icon-btn" title="View on website" aria-label={"View " + p.name + " on website"} href={"/products/" + encodeURIComponent(p.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/></a>}<button className="icon-btn" title="Edit product" onClick={() => setEditing(p)}><ArrowUpRight size={18}/></button><button className="icon-btn danger-hover" title="Delete product" onClick={() => void removeProduct(p)}><Trash2 size={17}/></button></div></td></tr>)}
           </tbody></table></div> : <EmptyState onClick={() => setEditing("new")} filtered={products.length > 0}/>}
           <div className="table-footer">Showing {filtered.length} of {products.length} products</div></div>
         </> : section === "categories" ? <>
@@ -305,7 +303,7 @@ export default function AdminApp() {
         </> : <>
           <div className="page-heading"><div><span className="eyebrow">WORKSPACE DETAILS</span><h1>Settings</h1><p>Connection and publishing information.</p></div></div>
           <div className="settings-grid"><section className="panel"><h2>Database connection</h2><div className="setting-line"><span>Provider</span><strong>Supabase PostgreSQL</strong></div><div className="setting-line"><span>Project</span><strong>detara-production</strong></div><div className="setting-line"><span>Image storage</span><strong>{PRODUCT_BUCKET}</strong></div><div className="setting-line"><span>Signed in as</span><strong>{identity}</strong></div></section>
-          <section className="panel"><h2>Publishing rules</h2><p className="settings-description">Draft and archived products are visible only to authorised administrators. Published items are readable through the public Supabase API, ready for later storefront integration.</p><a className="btn btn-outline" href="https://supabase.com/dashboard/project/wozutxlqcevtyrjpxxpf" target="_blank" rel="noreferrer">Supabase dashboard <ExternalLink size={16}/></a></section></div>
+          <section className="panel"><h2>Publishing rules</h2><p className="settings-description">Draft and archived products are visible only to authorised administrators. Published items are readable through the public Supabase API, and appear in active storefront categories.</p><a className="btn btn-outline" href="https://supabase.com/dashboard/project/wozutxlqcevtyrjpxxpf" target="_blank" rel="noreferrer">Supabase dashboard <ExternalLink size={16}/></a></section></div>
         </>}
       </main>
     </div>
