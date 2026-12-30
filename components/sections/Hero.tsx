@@ -33,7 +33,7 @@ const SLIDES = [
       "Sculptural huggies, drops and classic studs graded D–G colour and VVS clarity.",
     cta: "Explore earrings",
     href: "/collections/earrings",
-    image: "/images/collection-earrings.webp",
+    image: "/images/Elegant Ivory Gown Jewelry Portrait.png",
     alt: "Model wearing diamond hoop and drop earrings",
   },
 ] as const;
